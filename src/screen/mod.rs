@@ -3,7 +3,6 @@ mod window;
 
 #[cfg(feature = "window")]
 pub use self::window::*;
-use crate::error::*;
 use crate::markup::*;
 use crate::page::*;
 use crate::utils::*;
@@ -31,11 +30,7 @@ impl Renderer {
     where
         T: HasWindowHandle + HasDisplayHandle + Any + Send + Sync,
     {
-        crate::gpu::vk::SurfaceQueueHolder::new(w)
-            .and_then(|o| o.try_into())
-            .map_err(|e| error!("Renderer: {e}"))
-            .map(|r| Self { r })
-            .ok()
+        crate::gpu::vk::VkRenderer::from(w).map(|r| Self { r })
     }
 
     ///Resize physical width and height.
