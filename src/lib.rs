@@ -7,16 +7,14 @@ The components build on plane rectangular coordinates.
 ```
 use aht::Page;
 
-Page::parse("<aht>
-    <head>
-        <title></title>
-    </head>
-    <body>
-        <inp name="" value="" readonly required>input</inp>
-        <button href="" class=a>button</button>
-        <area id="b"></area>
-    </body>
-    <style>
+let s = "<aht>
+    <`head>
+        <`title>
+    <^body>
+        <`inp name=\"\" value=\"\" readonly required>input
+        <button href=\"\" class=a>button
+        <area class=\"\" id=\"b\">
+    <|style>
     body {
         column:[100,100];
         row:[100,100],2;
@@ -34,44 +32,20 @@ Page::parse("<aht>
         column:2;
         row:1;
     }
-    </style>
-    <script>
-    </script>
- </aht>");
+    </>
+    var a=add(1, 2);
+    print(a);";
 
- Page::parse_s("<aht>
-    < head>
-        < title>
-    <:body>
-        < inp name="" value="" readonly required>input
-        <button href="" class=a>button
-        <area class="" id="b">
-    <:style>
-    body {
-        column:[100,100];
-        row:[100,100],2;
-    }
-    inp {
-        ordinal:0;
-        height:100;
-    }
-    .a {
-        position=100,100;
-    }
-    .id = b {
-        width:1000;
-        height:100;
-        column:2;
-        row:1;
-    }
-    <script>");
+let mut err = Vec::new();
+Page::parse(s, &mut err);
+println!("{err:?}");
+
 ```
 
 # Cargo Features
 
 | Feature            | Description                                      |
 |--------------------|--------------------------------------------------|
-| `js`               | Enables javascript.                              |
 | `window`           | Enables winit window.                            |
 */
 
@@ -87,10 +61,11 @@ mod imagesound;
 pub mod markup;
 mod metadata;
 mod page;
+mod runtime;
 mod screen;
-mod script;
 mod style;
 mod utils;
 
 pub use page::*;
+pub use runtime::*;
 pub use screen::*;
