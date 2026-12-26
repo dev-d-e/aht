@@ -1,23 +1,17 @@
 use super::format::*;
 use super::*;
+use derive_more::Debug;
 use slotmap::{SlotMap, new_key_type};
 use std::collections::HashMap;
 
 ///Represents element's attributes.
-#[derive(Default)]
+#[derive(Debug, Default, Deref, DerefMut)]
+#[debug("{{{}}}",iter_to_str(_0.iter(), |o|format!("{}: \"{}\"", o.0, o.1), ", "))]
 #[repr(transparent)]
 pub struct AttributeHolder(HashMap<AttrName, Attribute>);
 
-deref!(AttributeHolder, HashMap<AttrName, Attribute>, 0);
-
-impl std::fmt::Debug for AttributeHolder {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_map().entries(&self.0).finish()
-    }
-}
-
 impl AttributeHolder {
-    fn add(&mut self, k: &str, s: &mut String) -> Option<Error> {
+    fn add(&mut self, k: &str, s: &mut String) -> Option<String> {
         AttrName::try_from(k)
             .and_then(|k| {
                 Attribute::from(&k, s).map(|a| {
@@ -27,12 +21,11 @@ impl AttributeHolder {
             .err()
     }
 
-    pub(super) fn from(o: HashMap<String, String>, error: &mut ErrorHolder) -> Self {
+    pub(super) fn from(o: HashMap<String, String>, err: &mut dyn ErrorTo) -> Self {
         let mut r = Self::default();
         for (k, mut s) in o {
             if let Some(e) = r.add(&k, &mut s) {
-                trace!("{e}");
-                error.push(e);
+                err.next(e);
             }
         }
         r
@@ -40,7 +33,7 @@ impl AttributeHolder {
 }
 
 ///Represents element.
-#[derive(Getters, MutGetters)]
+#[derive(Debug, Getters, MutGetters)]
 pub struct Element {
     #[getset(get = "pub")]
     mark_type: Mark,
@@ -52,34 +45,6 @@ pub struct Element {
     subset: Vec<ElementKey>,
     #[getset(get = "pub")]
     upper: Option<ElementKey>,
-}
-
-impl std::fmt::Debug for Element {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Element {{ ")?;
-        write!(f, "mark_type: {:?}, ", self.mark_type)?;
-        write!(f, "text: {:?}, ", self.text)?;
-        write!(f, "attribute: {:?}, upper: ", self.attribute)?;
-        if let Some(o) = self.upper {
-            write!(f, "{:?}, ", o)?;
-        } else {
-            write!(f, "{:?}, ", self.upper)?;
-        }
-        write!(f, "subset: {:?} }}", self.subset)
-    }
-}
-
-impl std::fmt::Display for Element {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Element {{ ")?;
-        write!(f, "mark_type: {:?}, upper: ", self.mark_type)?;
-        if let Some(o) = self.upper {
-            write!(f, "{:?}, ", o)?;
-        } else {
-            write!(f, "{:?}, ", self.upper)?;
-        }
-        write!(f, "subset: {:?} }}", self.subset)
-    }
 }
 
 impl Element {
@@ -163,30 +128,12 @@ pub struct ElementKey;
 }
 
 ///Represents structure of all elements.
-#[derive(Default)]
+#[derive(Debug, Default, Getters)]
+#[debug("[{}]",iter_to_str(data.iter(), |o|format!("{o:?}"), "\n"))]
 pub struct ElementHolder {
     data: SlotMap<ElementKey, Element>,
+    #[debug(ignore)]
     root: Vec<ElementKey>,
-}
-
-impl std::fmt::Debug for ElementHolder {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        writeln!(f, "ElementHolder {{[")?;
-        for o in &self.data {
-            writeln!(f, "{:?}", o)?;
-        }
-        write!(f, "]}}")
-    }
-}
-
-impl std::fmt::Display for ElementHolder {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        writeln!(f, "ElementHolder {{[")?;
-        for o in &self.data {
-            writeln!(f, "({:?}, {})", o.0, o.1)?;
-        }
-        write!(f, "]}}")
-    }
 }
 
 impl ElementHolder {
@@ -289,11 +236,14 @@ impl ElementHolder {
     }
 
     ///Parse a string slice to it.
-    pub fn parse(buf: &str, o: MarkNumber) -> (Option<Self>, ErrorHolder) {
-        match o {
-            MarkNumber::Double => accept(buf),
-            MarkNumber::Single => accept_s(buf),
-        }
+    pub fn parse(buf: &str, err: &mut dyn ErrorTo) -> Option<Self> {
+        accept(buf, err)
+    }
+
+    ///Parse a string slice to it.
+    pub fn parse_and_err(buf: &str) -> (Option<Self>, Vec<String>) {
+        let mut err = Vec::new();
+        (Self::parse(buf, &mut err), err)
     }
 
     pub(crate) fn first_root(&self) -> Option<ElementKey> {
@@ -329,11 +279,4 @@ impl TryFrom<ElementHolder> for Page {
         }
         Err(eh)
     }
-}
-
-///Represents mark number.
-#[derive(Debug)]
-pub enum MarkNumber {
-    Double,
-    Single,
 }
