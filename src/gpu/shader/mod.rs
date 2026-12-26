@@ -14,15 +14,17 @@ pub struct ComputeQueueHolder {
 }
 
 impl ComputeQueueHolder {
-    pub fn new() -> Result<Self> {
+    pub fn new() -> Option<Self> {
         let instance = Instance::new(InstanceDescriptor::new_without_display_handle());
 
         let adapter = block_on(instance.request_adapter(&RequestAdapterOptions::default()))
-            .map_err(|e| to_err(ErrorKind::Gpu, e))?;
+            .map_err(|e| error!("{e}"))
+            .ok()?;
 
         let o = adapter.get_downlevel_capabilities();
         if !o.flags.contains(DownlevelFlags::COMPUTE_SHADERS) {
-            return Err((ErrorKind::Gpu, "compute_shaders unsupported").into());
+            error!("compute_shaders unsupported");
+            return None;
         }
 
         let device_descriptor = DeviceDescriptor {
@@ -34,7 +36,8 @@ impl ComputeQueueHolder {
             ..Default::default()
         };
         block_on(adapter.request_device(&device_descriptor))
-            .map_err(|e| to_err(ErrorKind::Gpu, e))
+            .map_err(|e| error!("{e}"))
             .map(|(device, queue)| Self { device, queue })
+            .ok()
     }
 }
