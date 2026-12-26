@@ -3,21 +3,20 @@ name = "aht"
 version = "0.1.0"
 edition = "2024"
 readme = "README.md"
-license = "Apache-2.0"
+license = "GPL-3.0"
 keywords = ["hypertext", "gui", "web"]
 categories = ["gui", "web-programming"]
 
 
 [dependencies]
 time = "*"
-v8 = { version = "*", optional = true }
 ffmpeg-next = { version = "*" }
 getset = "*"
-strum = { version = "*", features = ["derive"] }
-raw-window-handle = "0.6.2"
+raw-window-handle = "*"
 log = "*"
 env_logger = "*"
 slotmap = "*"
+derive_more = { version = "*", features = ["full"] }
 tokio = { version = "*", features = ["full"] }
 pollster = { version = "*", features = ["macro"] }
 image = "*"
@@ -32,13 +31,12 @@ winit = { version = "*", default-features = false, features = ["rwh_06"] }
 [target.'cfg(target_os="linux")'.dependencies]
 ash = { version = "*" }
 wgpu = { workspace = true, features = ["vulkan"] }
-skia-safe = { workspace = true, features = ["vulkan", "wayland"] }
+skia-safe = { workspace = true, features = ["vulkan", "wayland", "ganesh"] }
 alsa = "*"
 winit = { workspace = true, optional = true, features = ["wayland", "wayland-csd-adwaita"] }
 vulkano = { version = "*", default-features = false, features = ["macros"] }
 
 
 [features]
-default = ["js", "window"]
-js = ["dep:v8"]
+default = ["window"]
 window = ["dep:winit"]
