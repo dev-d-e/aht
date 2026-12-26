@@ -46,7 +46,7 @@ pub(super) fn build_direct_context(
             })
         };
 
-        let b = BackendContext::new(
+        let b = BackendContext::new_builder(
             instance.handle().as_raw() as _,
             device.physical_device().handle().as_raw() as _,
             device.handle().as_raw() as _,
@@ -55,7 +55,9 @@ pub(super) fn build_direct_context(
                 queue.queue_family_index() as usize,
             ),
             &get_proc,
-        );
+            None,
+        )
+        .build();
         make_vulkan(&b, None)
     }
 }
