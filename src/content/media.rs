@@ -1,4 +1,5 @@
 use super::*;
+use derive_more::Debug;
 use skia_safe::{Image, Path, Rect};
 
 ///"Audio" represents audio stream.
@@ -17,11 +18,7 @@ impl Audio {
         Self {
             element,
             rect: (1000.0, 100.0).into(),
-            painter: Rectangle {
-                color: *default_surface_color(),
-                ..Default::default()
-            }
-            .into(),
+            painter: Rectangle::new(*default_surface_color()).into(),
             align_pattern: AlignPattern::center_middle(),
             reader: None,
             control: Default::default(),
@@ -125,11 +122,7 @@ impl Img {
         Self {
             element,
             rect: (100.0, 100.0).into(),
-            painter: RectangleCurve {
-                color: *default_border_color(),
-                ..Default::default()
-            }
-            .into(),
+            painter: RectangleCurve::with_color(*default_border_color()).into(),
             align_pattern: AlignPattern::center_middle(),
             scroll_bar: Default::default(),
             buffer: None,
@@ -192,10 +185,7 @@ impl Video {
         Self {
             element,
             rect: (100.0, 100.0).into(),
-            painter: Rectangle {
-                color: Color::from_rgb(0, 0, 0),
-            }
-            .into(),
+            painter: Rectangle::new(Color::from_rgb(0, 0, 0)).into(),
             align_pattern: AlignPattern::center_middle(),
             reader: None,
             control: Default::default(),
