@@ -1,4 +1,5 @@
 use super::*;
+use derive_more::Debug;
 use skia_safe::{Image, RRect};
 
 #[derive(Debug)]
@@ -17,13 +18,13 @@ impl Default for Appearance {
 }
 
 impl Appearance {
-    pub(crate) fn draw(&mut self, rect: &FixedRect, t: &mut DrawCtx) {
+    pub(crate) fn draw(&mut self, rect: &FixedRect, dcx: &mut DrawCtx) {
         match self {
-            Self::Rectangle(o) => o.draw(rect, t),
-            Self::RoundRectangle(o) => o.draw(rect, t),
-            Self::RectangleCurve(o) => o.draw(rect, t),
-            Self::RoundRectCurve(o) => o.draw(rect, t),
-            Self::Image(o) => o.draw(rect, t),
+            Self::Rectangle(o) => o.draw(rect, dcx),
+            Self::RoundRectangle(o) => o.draw(rect, dcx),
+            Self::RectangleCurve(o) => o.draw(rect, dcx),
+            Self::RoundRectCurve(o) => o.draw(rect, dcx),
+            Self::Image(o) => o.draw(rect, dcx),
         }
     }
 
@@ -40,7 +41,7 @@ impl Appearance {
 
 #[derive(Debug)]
 pub(crate) struct Rectangle {
-    pub(crate) color: Color,
+    color: Color,
 }
 
 impl Default for Rectangle {
@@ -54,10 +55,10 @@ impl Rectangle {
         Self { color }
     }
 
-    pub(crate) fn draw(&mut self, rect: &FixedRect, t: &mut DrawCtx) {
-        let paint = &mut t.paint;
+    pub(crate) fn draw(&mut self, rect: &FixedRect, dcx: &mut DrawCtx) {
+        let paint = &mut dcx.paint;
         paint.set_color(self.color);
-        t.surface.canvas().draw_rect(rect.to_rect(), paint);
+        dcx.surface.canvas().draw_rect(rect.to_rect(), paint);
     }
 
     pub(crate) fn within(&self, rect: &FixedRect, c: &Coord2D) -> bool {
@@ -67,9 +68,9 @@ impl Rectangle {
 
 #[derive(Debug)]
 pub(crate) struct RoundRectangle {
-    pub(crate) color: Color,
-    pub(crate) x_rad: f32,
-    pub(crate) y_rad: f32,
+    color: Color,
+    x_rad: f32,
+    y_rad: f32,
 }
 
 impl Default for RoundRectangle {
@@ -87,14 +88,21 @@ impl RoundRectangle {
         }
     }
 
+    pub(crate) fn with_color(color: Color) -> Self {
+        Self {
+            color,
+            ..Default::default()
+        }
+    }
+
     fn to_rrect(&self, rect: &FixedRect) -> RRect {
         RRect::new_rect_xy(rect.to_rect(), self.x_rad, self.y_rad)
     }
 
-    pub(crate) fn draw(&mut self, rect: &FixedRect, t: &mut DrawCtx) {
-        let paint = &mut t.paint;
+    pub(crate) fn draw(&mut self, rect: &FixedRect, dcx: &mut DrawCtx) {
+        let paint = &mut dcx.paint;
         paint.set_color(self.color);
-        t.surface.canvas().draw_rrect(self.to_rrect(rect), paint);
+        dcx.surface.canvas().draw_rrect(self.to_rrect(rect), paint);
     }
 
     pub(crate) fn within(&self, rect: &FixedRect, c: &Coord2D) -> bool {
@@ -104,11 +112,11 @@ impl RoundRectangle {
 
 #[derive(Debug)]
 pub(crate) struct RectangleCurve {
-    pub(crate) color: Color,
-    pub(crate) left: f32,
-    pub(crate) top: f32,
-    pub(crate) right: f32,
-    pub(crate) bottom: f32,
+    color: Color,
+    left: f32,
+    top: f32,
+    right: f32,
+    bottom: f32,
 }
 
 impl Default for RectangleCurve {
@@ -128,17 +136,24 @@ impl RectangleCurve {
         }
     }
 
-    pub(crate) fn draw(&mut self, rect: &FixedRect, t: &mut DrawCtx) {
-        let paint = &mut t.paint;
+    pub(crate) fn with_color(color: Color) -> Self {
+        Self {
+            color,
+            ..Default::default()
+        }
+    }
+
+    pub(crate) fn draw(&mut self, rect: &FixedRect, dcx: &mut DrawCtx) {
+        let paint = &mut dcx.paint;
         paint.set_color(self.color);
-        t.surface.canvas().draw_rect(rect.to_rect(), paint);
+        dcx.surface.canvas().draw_rect(rect.to_rect(), paint);
         let r = rect
             + (
                 (self.left, self.top),
                 (-self.left - self.right, -self.top - self.bottom),
             );
         paint.set_color(*default_blank_color());
-        t.surface.canvas().draw_rect(r.to_rect(), &paint);
+        dcx.surface.canvas().draw_rect(r.to_rect(), &paint);
     }
 
     pub(crate) fn within(&self, rect: &FixedRect, c: &Coord2D) -> bool {
@@ -148,13 +163,13 @@ impl RectangleCurve {
 
 #[derive(Debug)]
 pub(crate) struct RoundRectCurve {
-    pub(crate) color: Color,
-    pub(crate) x_rad: f32,
-    pub(crate) y_rad: f32,
-    pub(crate) left: f32,
-    pub(crate) top: f32,
-    pub(crate) right: f32,
-    pub(crate) bottom: f32,
+    color: Color,
+    x_rad: f32,
+    y_rad: f32,
+    left: f32,
+    top: f32,
+    right: f32,
+    bottom: f32,
 }
 
 impl Default for RoundRectCurve {
@@ -188,17 +203,17 @@ impl RoundRectCurve {
         RRect::new_rect_xy(rect.to_rect(), self.x_rad, self.y_rad)
     }
 
-    pub(crate) fn draw(&mut self, rect: &FixedRect, t: &mut DrawCtx) {
-        let paint = &mut t.paint;
+    pub(crate) fn draw(&mut self, rect: &FixedRect, dcx: &mut DrawCtx) {
+        let paint = &mut dcx.paint;
         paint.set_color(self.color);
-        t.surface.canvas().draw_rrect(self.to_rrect(rect), paint);
+        dcx.surface.canvas().draw_rrect(self.to_rrect(rect), paint);
         let r = rect
             + (
                 (self.left, self.top),
                 (-self.left - self.right, -self.top - self.bottom),
             );
         paint.set_color(*default_blank_color());
-        t.surface.canvas().draw_rrect(self.to_rrect(&r), paint);
+        dcx.surface.canvas().draw_rrect(self.to_rrect(&r), paint);
     }
 
     pub(crate) fn within(&self, rect: &FixedRect, c: &Coord2D) -> bool {
@@ -208,7 +223,7 @@ impl RoundRectCurve {
 
 #[derive(Debug)]
 pub(crate) struct ImageHolder {
-    pub(crate) image: Image,
+    image: Image,
 }
 
 impl ImageHolder {
@@ -216,8 +231,8 @@ impl ImageHolder {
         Self { image }
     }
 
-    pub(crate) fn draw(&mut self, rect: &FixedRect, t: &mut DrawCtx) {
-        t.surface.canvas().draw_image(&self.image, &***rect, None);
+    pub(crate) fn draw(&mut self, rect: &FixedRect, dcx: &mut DrawCtx) {
+        dcx.surface.canvas().draw_image(&self.image, &***rect, None);
     }
 
     pub(crate) fn within(&self, rect: &FixedRect, c: &Coord2D) -> bool {
@@ -225,6 +240,8 @@ impl ImageHolder {
     }
 }
 
+#[derive(Debug, Deref, DerefMut)]
+#[debug("{:?}", buffer)]
 pub(crate) struct AppearanceComposite {
     buffer: Vec<Appearance>,
 }
@@ -232,14 +249,6 @@ pub(crate) struct AppearanceComposite {
 impl Default for AppearanceComposite {
     fn default() -> Self {
         Self::new(vec![Default::default()])
-    }
-}
-
-deref!(AppearanceComposite, Vec<Appearance>, buffer);
-
-impl std::fmt::Debug for AppearanceComposite {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_list().entries(self.buffer.iter()).finish()
     }
 }
 
@@ -274,10 +283,10 @@ impl AppearanceComposite {
         Self { buffer }
     }
 
-    pub(crate) fn draw(&mut self, rect: &FixedRect, t: &mut DrawCtx) {
+    pub(crate) fn draw(&mut self, rect: &FixedRect, dcx: &mut DrawCtx) {
         let mut i = self.buffer.iter_mut();
         while let Some(o) = i.next_back() {
-            o.draw(rect, t);
+            o.draw(rect, dcx);
         }
     }
 
