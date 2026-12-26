@@ -2,6 +2,7 @@ use super::*;
 use std::sync::Arc;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalPosition, LogicalSize};
+use winit::error::EventLoopError;
 use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
@@ -15,15 +16,13 @@ pub struct ScreenBuilder {}
 
 impl ScreenBuilder {
     ///Run the application.
-    pub fn run(&mut self, mut o: WindowContext) -> Result<()> {
-        let event_loop = EventLoop::new().map_err(|e| to_err(ErrorKind::Window, e))?;
-        event_loop
-            .run_app(&mut o)
-            .map_err(|e| to_err(ErrorKind::Window, e))
+    pub fn run(&mut self, mut o: WindowContext) -> Result<(), EventLoopError> {
+        let event_loop = EventLoop::new()?;
+        event_loop.run_app(&mut o)
     }
 
     ///Run the application.
-    pub fn run_page(&mut self, page: Page) -> Result<()> {
+    pub fn run_page(&mut self, page: Page) -> Result<(), EventLoopError> {
         self.run(page.into())
     }
 }
