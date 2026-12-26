@@ -1,29 +1,23 @@
 use super::*;
+use derive_more::Debug;
 use std::sync::{Arc, RwLock};
 
 ///Represents page.
-#[derive(CopyGetters, Getters, MutGetters, Setters)]
+#[derive(CopyGetters, Debug, Deref, DerefMut, Getters, MutGetters, Setters)]
 pub struct Page {
+    #[debug("{}", context.try_read().map(|o| format!("{:?}", o)).unwrap_or_default())]
+    #[deref]
+    #[deref_mut]
     context: Arc<RwLock<PageContext>>,
+    #[debug(ignore)]
     head: Head,
+    #[debug(ignore)]
     body: Body,
-    style: Style,
-    script: Script,
+    #[debug(ignore)]
     callback: Vec<DrawUnitKey>,
+    #[debug(ignore)]
     #[getset(get_copy = "pub", set = "pub")]
     scale_factor: f32,
-}
-
-deref!(Page, Arc<RwLock<PageContext>>, context);
-
-impl std::fmt::Debug for Page {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut f = f.debug_struct("Page");
-        if let Ok(o) = self.context.try_read() {
-            f.field("context", &o);
-        }
-        f.finish_non_exhaustive()
-    }
 }
 
 impl Page {
@@ -37,19 +31,14 @@ impl Page {
         let mut context = PageContext::new(eh, head_key, body_key, style_key, script_key);
         let head = Head::new(&mut context);
         let body = Body::new(&mut context);
-        let style = Style::new(&mut context);
-        let script = Script::new(&mut context);
         let context = Arc::new(RwLock::new(context));
-        let mut page = Self {
+        let page = Self {
             context,
             head,
             body,
-            style,
-            script,
             callback: Default::default(),
             scale_factor: 1.0,
         };
-        page.script.build(page.context.clone());
         page
     }
 
@@ -61,24 +50,20 @@ impl Page {
     }
 
     ///Parse a string slice.
-    fn parse0(buf: &str, o: MarkNumber) -> (Option<Self>, ErrorHolder) {
-        let (e, mut err) = ElementHolder::parse(buf, o);
+    pub fn parse(buf: &str, err: &mut dyn ErrorTo) -> Option<Self> {
+        let e = ElementHolder::parse(buf, err);
         let p = e.and_then(|e| {
             e.try_into()
-                .map_err(|_| err.push((ErrorKind::Markup, "no page").into()))
+                .map_err(|_| err.next("no page".to_string()))
                 .ok()
         });
-        (p, err)
+        p
     }
 
     ///Parse a string slice.
-    pub fn parse(buf: &str) -> (Option<Self>, ErrorHolder) {
-        Self::parse0(buf, MarkNumber::Double)
-    }
-
-    ///Parse a string slice.
-    pub fn parse_s(buf: &str) -> (Option<Self>, ErrorHolder) {
-        Self::parse0(buf, MarkNumber::Single)
+    pub fn parse_and_err(buf: &str) -> (Option<Self>, Vec<String>) {
+        let mut err = Vec::new();
+        (Self::parse(buf, &mut err), err)
     }
 
     ///Reset width and height, each number is not equal to the size of window if the coordinate is not 0.0
@@ -111,8 +96,10 @@ impl Page {
 }
 
 ///Represents the context of page.
-#[derive(CopyGetters, Debug, Getters, MutGetters, Setters)]
+#[derive(CopyGetters, Debug, Deref, DerefMut, Getters, MutGetters, Setters)]
 pub struct PageContext {
+    #[deref]
+    #[deref_mut]
     eh: ElementHolder,
     #[getset(get_copy = "pub")]
     head_key: ElementKey,
@@ -122,18 +109,6 @@ pub struct PageContext {
     style_key: ElementKey,
     #[getset(get_copy = "pub")]
     script_key: ElementKey,
-}
-
-deref!(PageContext, ElementHolder, eh);
-
-impl std::fmt::Display for PageContext {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "PageContext {{ eh: {}, ", self.eh)?;
-        write!(f, "head_key: {:?}, ", self.head_key)?;
-        write!(f, "body_key: {:?}, ", self.body_key)?;
-        write!(f, "style_key: {:?}, ", self.style_key)?;
-        write!(f, "script_key: {:?} }}", self.script_key)
-    }
 }
 
 impl PageContext {
