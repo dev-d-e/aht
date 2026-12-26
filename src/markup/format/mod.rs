@@ -1,50 +1,41 @@
-mod s;
-mod x;
-
-use self::x::*;
 use super::*;
-use crate::utils::ascii::*;
+use derive_more::Debug;
 use slotmap::{DefaultKey, SecondaryMap, SlotMap};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
-#[derive(Default)]
-struct TempResult {
-    data: SlotMap<DefaultKey, (String, String, HashMap<String, String>)>,
-    root: Vec<DefaultKey>,
-    subset: SecondaryMap<DefaultKey, Vec<DefaultKey>>,
+pub(super) fn accept(s: &str, err: &mut dyn ErrorTo) -> Option<ElementHolder> {
+    let mut o = Builder::default();
+    let mut i = s.chars();
+    let mut reader = Reader::new(|| i.next());
+    o.parse(&mut reader, err);
+    o.rst.to_element(err)
 }
 
-impl std::fmt::Display for TempResult {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        writeln!(f, "TempResult {{ data: [")?;
-        for o in &self.data {
-            writeln!(f, "{:?}", o)?;
-        }
-        writeln!(f, "], subset: [")?;
-        for o in &self.subset {
-            writeln!(f, "{:?}", o)?;
-        }
-        write!(f, "] }}")
-    }
+#[derive(Debug, Default)]
+struct TempResult {
+    #[debug("[\n{}\n]",iter_to_str(tag.iter(), |o|format!("{o:?}"), "\n"))]
+    tag: SlotMap<DefaultKey, String>,
+    #[debug(ignore)]
+    attribute: SecondaryMap<DefaultKey, HashMap<String, String>>,
+    #[debug(ignore)]
+    text: SecondaryMap<DefaultKey, String>,
+    #[debug(ignore)]
+    root: Vec<DefaultKey>,
+    #[debug("[\n{}\n]", iter_to_str(subset.iter(), |o|format!("{o:?}"), "\n"))]
+    subset: SecondaryMap<DefaultKey, Vec<DefaultKey>>,
+    #[debug("{}", end)]
+    end: String,
 }
 
 impl TempResult {
-    fn has_root(&self) -> bool {
-        self.root.len() > 0
-    }
-
-    fn add_root(&mut self, e: (String, String, HashMap<String, String>)) -> DefaultKey {
-        let key = self.data.insert(e);
+    fn add_root(&mut self, s: String) -> DefaultKey {
+        let key = self.tag.insert(s);
         self.root.push(key);
         key
     }
 
-    fn add(
-        &mut self,
-        upper_key: DefaultKey,
-        e: (String, String, HashMap<String, String>),
-    ) -> DefaultKey {
-        let key = self.data.insert(e);
+    fn add(&mut self, upper_key: DefaultKey, s: String) -> DefaultKey {
+        let key = self.tag.insert(s);
         if let Some(upper) = self.subset.get_mut(upper_key) {
             upper.push(key);
         } else {
@@ -53,44 +44,39 @@ impl TempResult {
         key
     }
 
-    fn get_key(&mut self, step: usize) -> Option<DefaultKey> {
-        let mut k = self.root.last()?;
-        if step == 0 {
-            return Some(*k);
+    fn to_element(mut self, err: &mut dyn ErrorTo) -> Option<ElementHolder> {
+        if self.root.len() == 0 {
+            err.next("no element".to_string());
+            return None;
         }
-        let mut n = step;
-        while let Some(o) = self.subset.get(*k) {
-            n -= 1;
-            if n == 0 {
-                return o.last().copied();
-            } else if let Some(o) = o.last() {
-                k = o;
-            } else {
-                break;
-            }
-        }
-        None
-    }
-
-    fn to_element(mut self, eh: &mut ElementHolder, error: &mut ErrorHolder) {
+        let mut eh = ElementHolder::default();
         let root = self.root.clone();
         for k in root {
-            if let Some(o) = self.data.remove(k) {
-                match Mark::try_from(&o.0) {
+            if let Some(o) = self.tag.remove(k) {
+                match Mark::try_from(&o) {
                     Ok(m) => {
-                        let e = Element::new(m, o.1, AttributeHolder::from(o.2, error));
+                        let attribute = self.attribute.remove(k).unwrap_or_default();
+                        let text = self.text.remove(k).unwrap_or_default();
+                        let e = Element::new(m, text, AttributeHolder::from(attribute, err));
                         let rk = eh.add_root(e);
                         if let Some(j) = self.subset.remove(k) {
-                            self.to_element0(j, eh, rk, error);
+                            self.to_element0(j, &mut eh, rk, err);
                         }
                     }
                     Err(e) => {
                         trace!("{e}");
-                        error.push(e);
+                        err.next(e);
                     }
                 }
             }
         }
+        if let Some(k) = eh.first_root()
+            && self.end.len() > 0
+        {
+            let e = Element::new(Mark::SCRIPT, self.end, Default::default());
+            eh.add(k, e);
+        }
+        Some(eh)
     }
 
     fn to_element0(
@@ -98,22 +84,24 @@ impl TempResult {
         v: Vec<DefaultKey>,
         eh: &mut ElementHolder,
         upper_key: ElementKey,
-        error: &mut ErrorHolder,
+        err: &mut dyn ErrorTo,
     ) {
         for k in v {
-            if let Some(o) = self.data.remove(k) {
-                match Mark::try_from(&o.0) {
+            if let Some(o) = self.tag.remove(k) {
+                match Mark::try_from(&o) {
                     Ok(m) => {
-                        let e = Element::new(m, o.1, AttributeHolder::from(o.2, error));
+                        let attribute = self.attribute.remove(k).unwrap_or_default();
+                        let text = self.text.remove(k).unwrap_or_default();
+                        let e = Element::new(m, text, AttributeHolder::from(attribute, err));
                         if let Some(ek) = eh.add(upper_key, e) {
                             if let Some(j) = self.subset.remove(k) {
-                                self.to_element0(j, eh, ek, error);
+                                self.to_element0(j, eh, ek, err);
                             }
                         }
                     }
                     Err(e) => {
                         trace!("{e}");
-                        error.push(e);
+                        err.next(e);
                     }
                 }
             }
@@ -123,185 +111,423 @@ impl TempResult {
 
 #[derive(Default)]
 struct Builder {
-    temporary: Vec<String>,
     rst: TempResult,
-    last_one: Option<DefaultKey>,
-    last_step: usize,
-    error: ErrorHolder,
-    f: bool,
+    v: Vec<DefaultKey>,
+    n: usize,
 }
 
 impl Builder {
-    fn step(&mut self) -> usize {
-        self.temporary.len().saturating_sub(1)
+    #[inline(always)]
+    fn child(&mut self) {
+        self.n += 1;
     }
 
-    fn get_step(&mut self, s: String) -> Option<usize> {
-        let mut n = self.step();
-        while let Some(k) = self.temporary.get(n) {
-            if k == &s {
-                self.temporary.drain(n..);
-                return Some(n);
-            }
-            if n > 0 {
-                n -= 1;
+    #[inline(always)]
+    fn upper(&mut self, n: usize) {
+        self.n = self.n.saturating_sub(n);
+    }
+
+    #[inline(always)]
+    fn root(&mut self, n: usize) {
+        self.n = n;
+    }
+
+    #[inline(always)]
+    fn tag(&mut self, s: String) {
+        if self.n == 0 {
+            self.v.clear();
+            self.v.push(self.rst.add_root(s));
+            return;
+        }
+        if self.n < self.v.len() {
+            self.v.truncate(self.n);
+        }
+        if let Some(&p) = self.v.last() {
+            self.v.push(self.rst.add(p, s));
+        }
+    }
+
+    #[inline(always)]
+    fn attribute(&mut self, k: String, v: String) {
+        self.v.last().map(|&p| {
+            if let Some(o) = self.rst.attribute.get_mut(p) {
+                if o.contains_key(&k) {
+                } else {
+                    o.insert(k, v);
+                }
             } else {
-                break;
+                let mut o = HashMap::new();
+                o.insert(k, v);
+                self.rst.attribute.insert(p, o);
+            }
+        });
+    }
+
+    #[inline(always)]
+    fn text(&mut self, s: String) {
+        self.v.last().map(|&p| self.rst.text.insert(p, s));
+    }
+
+    #[inline(always)]
+    fn end(&mut self) -> &mut String {
+        &mut self.rst.end
+    }
+}
+
+impl Builder {
+    fn parse(&mut self, reader: &mut Reader, err: &mut dyn ErrorTo) {
+        #[repr(u8)]
+        enum Step {
+            Start,
+            Prefix,
+            UpperNum,
+            RootNum,
+            Tag,
+            Attribute,
+            Equal,
+            AttrValue,
+            Text,
+            Slash,
+            End,
+            Err,
+        }
+        let mut n = Step::Start;
+        let mut k = VecDeque::with_capacity(2);
+        let Some((mut a, mut b)) = reader.next_non_whitespace() else {
+            return;
+        };
+        loop {
+            match n {
+                Step::Start => {
+                    if a == LT {
+                        n = Step::Prefix;
+                    } else {
+                        n = Step::Err;
+                        continue;
+                    }
+                }
+                Step::Prefix => match a {
+                    GT => {
+                        err.next(format!("[{b}] null tag"));
+                        n = Step::Start;
+                    }
+                    GRAVE_ACCENT => {
+                        self.child();
+                        n = Step::Tag;
+                    }
+                    CIRCUMFLEX_ACCENT => {
+                        n = Step::UpperNum;
+                    }
+                    VERTICAL_LINE => {
+                        n = Step::RootNum;
+                    }
+                    SLASH => {
+                        n = Step::Slash;
+                    }
+                    _ if a.is_numeric() => {}
+                    _ => {
+                        n = Step::Tag;
+                        continue;
+                    }
+                },
+                Step::UpperNum => {
+                    if a.is_numeric() {
+                        let (s, r) = reader.numeric(a);
+                        if let Ok(n) = to_usize(&s) {
+                            self.upper(n);
+                        } else {
+                            self.upper(1);
+                            err.next(format!("[{b}] invalid upper number: {s}"));
+                        }
+                        let Some(r) = r else {
+                            return;
+                        };
+                        (a, b) = r;
+                    } else {
+                        self.upper(1);
+                    }
+                    n = Step::Tag;
+                    continue;
+                }
+                Step::RootNum => {
+                    if a.is_numeric() {
+                        let (s, r) = reader.numeric(a);
+                        if let Ok(n) = to_usize(&s) {
+                            self.root(n);
+                        } else {
+                            self.root(1);
+                            err.next(format!("[{b}] invalid root number: {s}"));
+                        }
+                        let Some(r) = r else {
+                            return;
+                        };
+                        (a, b) = r;
+                    } else {
+                        self.root(1);
+                    }
+                    n = Step::Tag;
+                    continue;
+                }
+                Step::Tag => {
+                    if a.is_alphanumeric() {
+                        let (s, r) = reader.alphanumeric(a);
+                        self.tag(s);
+                        let Some(r) = r else {
+                            return;
+                        };
+                        (a, b) = r;
+                        if a == GT {
+                            n = Step::Text;
+                        } else if a.is_whitespace() {
+                            n = Step::Attribute;
+                        } else {
+                            n = Step::Err;
+                            continue;
+                        }
+                    } else if a.is_whitespace() {
+                    } else {
+                        n = Step::Err;
+                        continue;
+                    }
+                }
+                Step::Attribute => {
+                    if a.is_alphanumeric() {
+                        let (s, r) = reader.alphanumeric(a);
+                        k.push_back(s);
+                        let Some(r) = r else {
+                            return;
+                        };
+                        (a, b) = r;
+                        n = Step::Equal;
+                        if !a.is_whitespace() {
+                            continue;
+                        }
+                    } else if a == GT {
+                        if let Some(key) = k.pop_front() {
+                            self.attribute(key, k.pop_front().unwrap_or_default());
+                        }
+                        n = Step::Text;
+                    } else {
+                        n = Step::Err;
+                        continue;
+                    }
+                }
+                Step::Equal => {
+                    if a == EQUAL {
+                        if k.len() >= 2 {
+                            if let Some(key) = k.pop_front() {
+                                self.attribute(key, Default::default());
+                            }
+                        }
+                        n = Step::AttrValue;
+                    } else {
+                        if a.is_alphanumeric() {
+                            if let Some(key) = k.pop_front() {
+                                self.attribute(key, k.pop_front().unwrap_or_default());
+                            }
+                        }
+                        n = Step::Attribute;
+                        continue;
+                    }
+                }
+                Step::AttrValue => {
+                    n = Step::Attribute;
+                    if a == QUOTATION {
+                        let r = reader.quotation();
+                        if let Some(key) = k.pop_front() {
+                            self.attribute(key, r);
+                        }
+                    } else {
+                        continue;
+                    }
+                }
+                Step::Text => {
+                    if a == LT {
+                        n = Step::Prefix;
+                    } else if a == GT {
+                        n = Step::Err;
+                        continue;
+                    } else {
+                        let (v, r) = reader.text(a);
+                        self.text(v);
+                        let Some(r) = r else {
+                            return;
+                        };
+                        (a, b) = r;
+                        n = Step::Start;
+                        continue;
+                    }
+                }
+                Step::Slash => {
+                    if a == GT {
+                        n = Step::End;
+                    } else {
+                        n = Step::Err;
+                        continue;
+                    }
+                }
+                Step::End => {
+                    let r = self.end();
+                    r.push(a);
+                    while let Some((c, _)) = reader.next() {
+                        r.push(c);
+                    }
+                    return;
+                }
+                Step::Err => {
+                    err.next(format!("[{b}] invalid: {a}"));
+                    while let Some((a, _)) = reader.next() {
+                        if a == LT {
+                            n = Step::Prefix;
+                            break;
+                        }
+                    }
+                }
+            }
+            let Some(r) = reader.next_non_whitespace() else {
+                return;
+            };
+            (a, b) = r;
+        }
+    }
+}
+
+const CAPACITY: usize = 10;
+
+struct Reader<'a> {
+    i: usize,
+    f: Box<dyn FnMut() -> Option<char> + 'a>,
+}
+
+impl<'a> Reader<'a> {
+    fn new(f: impl FnMut() -> Option<char> + 'a) -> Self {
+        Self {
+            i: 0,
+            f: Box::new(f),
+        }
+    }
+
+    fn next(&mut self) -> Option<(char, usize)> {
+        let c = (self.f)()?;
+        let i = self.i;
+        self.i += 1;
+        Some((c, i))
+    }
+
+    fn next_non_whitespace(&mut self) -> Option<(char, usize)> {
+        while let Some((a, b)) = self.next() {
+            if !a.is_whitespace() {
+                return Some((a, b));
             }
         }
         None
     }
 
-    fn to_element(mut self) -> (Option<ElementHolder>, ErrorHolder) {
-        if self.rst.has_root() {
-            let mut eh = ElementHolder::default();
-            self.rst.to_element(&mut eh, &mut self.error);
-            (Some(eh), self.error)
-        } else {
-            (None, self.error)
-        }
-    }
-}
-
-impl XParser for Builder {
-    fn start_tag(&mut self, s: String) {
-        if s.is_empty() {
-            return;
-        }
-        self.temporary.push(s.clone());
-        let step = self.step();
-        let e = (s, String::new(), Default::default());
-        if step == 0 {
-            self.last_one.replace(self.rst.add_root(e));
-            self.last_step = step;
-            return;
-        } else if step == self.last_step + 1 {
-            if let Some(p) = self.last_one {
-                self.last_one.replace(self.rst.add(p, e));
-                self.last_step = step;
-                return;
+    fn numeric(&mut self, a: char) -> (String, Option<(char, usize)>) {
+        let mut s = String::with_capacity(CAPACITY);
+        s.push(a);
+        let mut r = None;
+        while let Some((c, i)) = self.next() {
+            if c.is_numeric() {
+                s.push(c);
+            } else {
+                r.replace((c, i));
+                break;
             }
         }
-        self.last_one = self.rst.get_key(step - 1).map(|k| self.rst.add(k, e));
-        self.last_step = step;
+        (s, r)
     }
 
-    fn end_tag(&mut self, s: String) {
-        if let Some(_) = self.get_step(s) {}
-    }
-
-    fn end_slash(&mut self) {
-        self.temporary.pop();
-    }
-
-    fn tag_text(&mut self, s: String) {
-        if s.is_empty() {
-            return;
+    fn alphanumeric(&mut self, a: char) -> (String, Option<(char, usize)>) {
+        let mut s = String::with_capacity(CAPACITY);
+        s.push(a);
+        let mut r = None;
+        while let Some((c, i)) = self.next() {
+            if c.is_alphanumeric() || c == LOW_LINE {
+                s.push(c);
+            } else {
+                r.replace((c, i));
+                break;
+            }
         }
-        let step = self.step();
-        if step == self.last_step {
-            if let Some(p) = self.last_one {
-                if let Some(o) = self.rst.data.get_mut(p) {
-                    o.1.push_str(&s);
-                    return;
+        (s, r)
+    }
+
+    fn quotation(&mut self) -> String {
+        let mut s = String::with_capacity(CAPACITY);
+        while let Some((c, _)) = self.next() {
+            if c == QUOTATION {
+                break;
+            } else if c == BACKSLASH {
+                if let Some((c, _)) = self.next() {
+                    match c {
+                        BACKSLASH => s.push(BACKSLASH),
+                        LT => s.push(LT),
+                        GT => s.push(GT),
+                        QUOTATION => s.push(QUOTATION),
+                        APOSTROPHE => s.push(APOSTROPHE),
+                        's' => s.push(SPACE),
+                        'n' => s.push(LF),
+                        'r' => s.push(CR),
+                        _ => {}
+                    }
                 }
+            } else {
+                s.push(c);
             }
         }
-        if let Some(k) = self.rst.get_key(step) {
-            if let Some(o) = self.rst.data.get_mut(k) {
-                o.1.push_str(&s);
-            }
-        }
+        s
     }
 
-    fn attribute(&mut self, k: String, s: String) {
-        if let Some(p) = self.last_one {
-            if let Some(o) = self.rst.data.get_mut(p) {
-                if o.2.contains_key(&k) {
-                } else {
-                    o.2.insert(k, s);
+    fn text(&mut self, a: char) -> (String, Option<(char, usize)>) {
+        let mut s = String::with_capacity(CAPACITY);
+        s.push(a);
+        let mut r = None;
+        let mut t = Vec::with_capacity(CAPACITY);
+        while let Some((c, d)) = self.next() {
+            if c.is_whitespace() {
+                t.push(c);
+                continue;
+            }
+            if c == LT || c == GT {
+                r.replace((c, d));
+                break;
+            }
+            if t.len() > 0 {
+                t.drain(..).for_each(|e| s.push(e));
+            }
+            if c == BACKSLASH {
+                if let Some((c, _)) = self.next() {
+                    match c {
+                        BACKSLASH => s.push(BACKSLASH),
+                        LT => s.push(LT),
+                        GT => s.push(GT),
+                        QUOTATION => s.push(QUOTATION),
+                        APOSTROPHE => s.push(APOSTROPHE),
+                        's' => s.push(SPACE),
+                        'n' => s.push(LF),
+                        'r' => s.push(CR),
+                        _ => {}
+                    }
                 }
+            } else {
+                s.push(c);
             }
         }
+        (s, r)
     }
-
-    fn error(&mut self, e: Error) {
-        self.error.push(e)
-    }
-}
-
-impl s::Output for Builder {
-    fn child(&mut self) {
-        self.f = true;
-    }
-
-    fn root(&mut self, n: usize) {
-        self.temporary.truncate(n);
-        self.f = true;
-    }
-
-    fn upper(&mut self, n: usize) {
-        let i = self.temporary.len();
-        if n < i {
-            self.temporary.truncate(i - n);
-        }
-        self.f = false;
-    }
-
-    fn tag(&mut self, s: String) {
-        if self.f {
-            self.f = false;
-        } else {
-            self.temporary.pop();
-        }
-
-        self.start_tag(s);
-    }
-
-    fn attribute(&mut self, k: String, v: String) {
-        if let Some(p) = self.last_one {
-            if let Some(o) = self.rst.data.get_mut(p) {
-                if o.2.contains_key(&k) {
-                } else {
-                    o.2.insert(k, v);
-                }
-            }
-        }
-    }
-
-    fn text(&mut self, s: String) {
-        self.tag_text(s);
-    }
-
-    fn error(&mut self, e: Error) {
-        self.error.push(e)
-    }
-}
-
-pub(super) fn accept(s: &str) -> (Option<ElementHolder>, ErrorHolder) {
-    let mut o = Builder::default();
-    Context::new(&mut o).parse_str(s);
-    o.to_element()
-}
-
-pub(super) fn accept_s(s: &str) -> (Option<ElementHolder>, ErrorHolder) {
-    s::Parser::new(Builder::default()).parse_str(s).to_element()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const A: &str = "<a b=0 c d= '1' e='0&amp;0&lt;0&gt;0&quot;0&nbsp;0&apos;' f=\"2\">a</a>";
-    const B: &str = "<a b=0 c d= '1' e= f=\"2\">a</a>";
-    const C: &str = "<a b=0 c d= '1' e=' f=\"2\"/>";
-    const D: &str = "<a b=0 c d= '1' e='' f=\"2\">a&amp;0&lt;0&gt;0&quot;0&nbsp;0&apos;  0";
+    const A: &str = "<head b=0 c d= \"1 s s s s< >\" e=\"\" f=\"2\">a\\s0\\<0\\>0'0\\\"0\\s0 0  ";
 
     #[test]
     fn build() {
-        println!("{:?}", accept(A));
-        println!("{:?}", accept(B));
-        println!("{:?}", accept(C));
-        println!("{:?}", accept_s(D));
+        let mut v = Vec::new();
+        println!("{:?}", accept(A, &mut v));
+        println!("{:?}", v);
     }
 }
