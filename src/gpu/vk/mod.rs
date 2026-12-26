@@ -39,8 +39,8 @@ pub struct InstanceHolder {
 
 impl InstanceHolder {
     ///Creates a new instance, get available physical devices.
-    pub fn new() -> Result<Self> {
-        let library = VulkanLibrary::new().map_err(|e| to_err(ErrorKind::Gpu, e))?;
+    pub fn new() -> Option<Self> {
+        let library = VulkanLibrary::new().map_err(|e| error!("{e}")).ok()?;
         let c = InstanceCreateInfo {
             enabled_extensions: InstanceExtensions {
                 khr_surface: true,
@@ -54,18 +54,19 @@ impl InstanceHolder {
             },
             ..Default::default()
         };
-        let instance = Instance::new(library, c).map_err(|e| to_err(ErrorKind::Gpu, e))?;
+        let instance = Instance::new(library, c).map_err(|e| error!("{e}")).ok()?;
         instance
             .enumerate_physical_devices()
-            .map_err(|e| to_err(ErrorKind::Gpu, e))
+            .map_err(|e| error!("{e}"))
             .map(|d| Self {
                 instance,
                 physical_devices: d.collect(),
             })
+            .ok()
     }
 
     ///Returns a physical device by a surface.
-    pub fn physical_device(&self, surface: Arc<Surface>) -> Result<Arc<PhysicalDevice>> {
+    pub fn physical_device(&self, surface: Arc<Surface>) -> Option<Arc<PhysicalDevice>> {
         let device_extensions = DeviceExtensions {
             khr_swapchain: true,
             ext_host_image_copy: true,
@@ -85,12 +86,11 @@ impl InstanceHolder {
                         .is_some()
             })
             .min_by_key(device_type)
-            .ok_or_else(|| (ErrorKind::Gpu, "graphics queue was not found").into())
             .cloned()
     }
 
     ///Returns a physical device at random.
-    pub fn random_physical_device(&self) -> Result<Arc<PhysicalDevice>> {
+    pub fn random_physical_device(&self) -> Option<Arc<PhysicalDevice>> {
         let device_extensions = DeviceExtensions {
             khr_swapchain: true,
             ..Default::default()
@@ -105,7 +105,6 @@ impl InstanceHolder {
                         .is_some()
             })
             .min_by_key(device_type)
-            .ok_or_else(|| (ErrorKind::Gpu, "graphics queue was not found").into())
             .cloned()
     }
 }
@@ -148,10 +147,11 @@ pub struct DeviceQueueHolder {
 
 impl DeviceQueueHolder {
     ///Creates a device and accompanying queues from a physical device.
-    pub fn new(physical_device: Arc<PhysicalDevice>) -> Result<Self> {
+    pub fn new(physical_device: Arc<PhysicalDevice>) -> Option<Self> {
         let qf = queue_family_flags(&physical_device);
         if qf.is_empty() {
-            return Err((ErrorKind::Gpu, "queue family was not found").into());
+            error!("queue family was not found");
+            return None;
         }
 
         let queue_create_infos = qf
@@ -170,8 +170,9 @@ impl DeviceQueueHolder {
             },
             ..Default::default()
         };
-        let (device, queue) =
-            Device::new(physical_device, d).map_err(|e| to_err(ErrorKind::Gpu, e))?;
+        let (device, queue) = Device::new(physical_device, d)
+            .map_err(|e| error!("{e}"))
+            .ok()?;
 
         let (queue_graphics, mut queue_compute): (Vec<Arc<Queue>>, Vec<Arc<Queue>>) = queue
             .partition(|q| {
@@ -180,11 +181,12 @@ impl DeviceQueueHolder {
                     .unwrap_or(false)
             });
         if queue_graphics.is_empty() {
-            return Err((ErrorKind::Gpu, "graphics queue was not found").into());
+            error!("graphics queue was not found");
+            return None;
         } else if queue_compute.is_empty() {
             queue_compute.push(queue_graphics.last().unwrap().clone());
         }
-        Ok(Self {
+        Some(Self {
             device,
             queue_graphics,
             queue_compute,
@@ -192,45 +194,48 @@ impl DeviceQueueHolder {
     }
 
     ///Creates a device and accompanying queues from a random physical device.
-    pub fn with_random_physical_device() -> Result<Self> {
+    pub fn with_random_physical_device() -> Option<Self> {
         let o = InstanceHolder::new()?.random_physical_device()?;
         Self::new(o)
     }
 }
 
 ///Represents a device and accompanying queues and a surface.
-#[derive(Getters)]
+#[derive(Deref, DerefMut, Getters)]
 pub struct SurfaceQueueHolder {
+    #[deref]
+    #[deref_mut]
     queue: DeviceQueueHolder,
     #[getset(get = "pub")]
     surface: Arc<Surface>,
 }
 
-deref!(SurfaceQueueHolder, DeviceQueueHolder, queue);
-
 impl SurfaceQueueHolder {
     ///Creates a device and queues and a surface from a closure.
     pub fn new(
         w: Arc<impl HasWindowHandle + HasDisplayHandle + Any + Send + Sync>,
-    ) -> Result<Self> {
+    ) -> Option<Self> {
         let i = InstanceHolder::new()?;
-        let surface =
-            Surface::from_window(i.instance().clone(), w).map_err(|e| to_err(ErrorKind::Gpu, e))?;
+        let surface = Surface::from_window(i.instance().clone(), w)
+            .map_err(|e| error!("{e}"))
+            .ok()?;
         let p = i.physical_device(surface.clone())?;
         DeviceQueueHolder::new(p).map(|queue| Self { queue, surface })
     }
 }
 
 #[inline]
-fn swapchain(device: Arc<Device>, surface: Arc<Surface>) -> Result<Arc<Swapchain>> {
+fn swapchain(device: Arc<Device>, surface: Arc<Surface>) -> Option<Arc<Swapchain>> {
     let physical_device = device.physical_device();
     let surface_capabilities = physical_device
         .surface_capabilities(&surface, Default::default())
-        .map_err(|e| to_err(ErrorKind::Gpu, e))?;
+        .map_err(|e| error!("{e}"))
+        .ok()?;
 
     let (image_format, image_color_space) = physical_device
         .surface_formats(&surface, Default::default())
-        .map_err(|e| to_err(ErrorKind::Gpu, e))?[0];
+        .map_err(|e| error!("{e}"))
+        .ok()?[0];
     Swapchain::new(
         device,
         surface,
@@ -245,8 +250,9 @@ fn swapchain(device: Arc<Device>, surface: Arc<Surface>) -> Result<Arc<Swapchain
             ..Default::default()
         },
     )
-    .map_err(|e| to_err(ErrorKind::Gpu, e))
+    .map_err(|e| error!("{e}"))
     .map(|(swapchain, _images)| swapchain)
+    .ok()
 }
 
 ///Represents renderer.
@@ -265,14 +271,6 @@ pub struct VkRenderer {
     reflesh: bool,
 }
 
-impl TryFrom<SurfaceQueueHolder> for VkRenderer {
-    type Error = Error;
-
-    fn try_from(queue: SurfaceQueueHolder) -> Result<Self> {
-        Self::new(queue.queue, queue.surface)
-    }
-}
-
 impl Drop for VkRenderer {
     fn drop(&mut self) {
         if let Some(mut skia_context) = self.skia_context.take() {
@@ -284,7 +282,7 @@ impl Drop for VkRenderer {
 
 impl VkRenderer {
     ///Creates a renderer from a device and queues and a surface.
-    pub fn new(holder: DeviceQueueHolder, surface: Arc<Surface>) -> Result<Self> {
+    pub fn new(holder: DeviceQueueHolder, surface: Arc<Surface>) -> Option<Self> {
         let device = holder.device().clone();
         let swapchain = swapchain(device.clone(), surface)?;
         let render_pass = single_pass_renderpass!(
@@ -302,21 +300,30 @@ impl VkRenderer {
                 depth_stencil: {},
             },
         )
-        .map_err(|e| to_err(ErrorKind::Gpu, e))?;
+        .map_err(|e| error!("{e}"))
+        .ok()?;
 
-        build_direct_context(device.clone(), holder.queue_graphics[0].clone())
-            .ok_or_else(|| (ErrorKind::Gpu, "directcontext was not found").into())
-            .map(|skia_context| Self {
-                holder,
-                swapchain,
-                render_pass,
-                acquire_future: Some(now(device).boxed()),
-                framebuffers: Vec::new(),
-                skia_context: Some(skia_context),
-                width: 100,
-                height: 100,
-                reflesh: true,
-            })
+        let r = build_direct_context(device.clone(), holder.queue_graphics[0].clone());
+        if r.is_none() {
+            error!("directcontext was not found")
+        }
+        r.map(|skia_context| Self {
+            holder,
+            swapchain,
+            render_pass,
+            acquire_future: Some(now(device).boxed()),
+            framebuffers: Vec::new(),
+            skia_context: Some(skia_context),
+            width: 100,
+            height: 100,
+            reflesh: true,
+        })
+    }
+
+    pub fn from(
+        w: Arc<impl HasWindowHandle + HasDisplayHandle + Any + Send + Sync>,
+    ) -> Option<Self> {
+        SurfaceQueueHolder::new(w).and_then(|o| Self::new(o.queue, o.surface))
     }
 
     ///Resizes width and height.
@@ -374,20 +381,25 @@ impl VkRenderer {
                 return;
             }
         }
-        let (image_index, suboptimal, acquire_future) = result_return!(
+        let Ok((image_index, suboptimal, acquire_future)) =
             acquire_next_image(self.swapchain.clone(), None)
                 .map_err(|e| warn!("acquire_next_image: {e}"))
-        );
+        else {
+            return;
+        };
 
         if suboptimal {
             self.reflesh = true;
         }
 
-        let skia_context = option_return!(&mut self.skia_context);
-        let mut surface = option_return!(build_surface(
-            skia_context,
-            &self.framebuffers[image_index as usize]
-        ));
+        let Some(skia_context) = &mut self.skia_context else {
+            return;
+        };
+        let Some(mut surface) =
+            build_surface(skia_context, &self.framebuffers[image_index as usize])
+        else {
+            return;
+        };
 
         let canvas = surface.canvas();
         canvas.reset_matrix();
