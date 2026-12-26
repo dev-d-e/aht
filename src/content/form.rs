@@ -1,4 +1,5 @@
 use super::*;
+use derive_more::Debug;
 
 ///"Button" represents a button.
 #[derive(Debug)]
@@ -16,11 +17,7 @@ impl Button {
         Self {
             element,
             rect: (100.0, 60.0).into(),
-            painter: RoundRectangle {
-                color: *default_button_color(),
-                ..Default::default()
-            }
-            .into(),
+            painter: RoundRectangle::with_color(*default_button_color()).into(),
             draw_text: AlignPattern::center_middle().into(),
             time_meter: Chronograph::new(1000),
             f: false,
@@ -35,11 +32,7 @@ impl Button {
         draw_check!(self, cx);
 
         if self.f && self.time_meter.elapsed() {
-            self.painter = RoundRectangle {
-                color: *default_button_color(),
-                ..Default::default()
-            }
-            .into();
+            self.painter = RoundRectangle::with_color(*default_button_color()).into();
             self.f = false;
         }
 
@@ -55,11 +48,7 @@ impl Button {
             ActionKind::Click(c, _) | ActionKind::Pressed(c, _) => {
                 if self.painter.within(&self.rect, c) {
                     self.f = true;
-                    self.painter = RoundRectangle {
-                        color: *default_button2_color(),
-                        ..Default::default()
-                    }
-                    .into();
+                    self.painter = RoundRectangle::with_color(*default_button2_color()).into();
                     self.time_meter.refresh();
                     acx.finish = true;
                     return;
@@ -67,11 +56,7 @@ impl Button {
             }
             ActionKind::Released(_) => {
                 if self.f {
-                    self.painter = RoundRectangle {
-                        color: *default_button_color(),
-                        ..Default::default()
-                    }
-                    .into();
+                    self.painter = RoundRectangle::with_color(*default_button_color()).into();
                     self.f = false;
                 }
             }
@@ -98,11 +83,7 @@ impl Inp {
         Self {
             element,
             rect: (100.0, 30.0).into(),
-            painter: RectangleCurve {
-                color: *default_border_color(),
-                ..Default::default()
-            }
-            .into(),
+            painter: RectangleCurve::with_color(*default_border_color()).into(),
             draw_text: Default::default(),
             ops,
             f: false,
@@ -208,11 +189,7 @@ impl Pt {
         Self {
             element,
             rect: (100.0, 100.0).into(),
-            painter: RectangleCurve {
-                color: *default_border_color(),
-                ..Default::default()
-            }
-            .into(),
+            painter: RectangleCurve::with_color(*default_border_color()).into(),
             draw_text: Default::default(),
             scroll_bar: Default::default(),
         }
@@ -277,11 +254,7 @@ impl Select {
         Self {
             element,
             rect: (100.0, 100.0).into(),
-            painter: RectangleCurve {
-                color: *default_border_color(),
-                ..Default::default()
-            }
-            .into(),
+            painter: RectangleCurve::with_color(*default_border_color()).into(),
             draw_text: Default::default(),
             scroll_bar: Default::default(),
             ops,
@@ -332,11 +305,7 @@ impl Time {
         Self {
             element,
             rect: (100.0, 100.0).into(),
-            painter: Rectangle {
-                color: *default_surface_color(),
-                ..Default::default()
-            }
-            .into(),
+            painter: Rectangle::new(*default_surface_color()).into(),
             draw_text: Default::default(),
         }
     }
