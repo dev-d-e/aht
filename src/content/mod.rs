@@ -13,30 +13,23 @@ use crate::global::*;
 use crate::markup::*;
 use crate::page::*;
 use crate::utils::*;
+use derive_more::Debug;
 use skia_safe::{Paint, Surface};
 use slotmap::{SlotMap, new_key_type};
 
+#[derive(Debug)]
 pub(crate) struct Body {
     subset: Vec<DrawUnitKey>,
     rect: FixedRect,
+    #[debug(ignore)]
     painter: AppearanceComposite,
+    #[debug(ignore)]
     align_pattern: AlignPattern,
+    #[debug(ignore)]
     layout: LayoutCoord,
+    #[debug(ignore)]
     scroll_bar: ScrollBar,
     dh: DrawUnitHolder,
-}
-
-impl std::fmt::Debug for Body {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Body {{ ")?;
-        write!(f, "subset: {:?}, ", self.subset)?;
-        writeln!(f, "dh: [")?;
-        for o in &self.dh.data {
-            writeln!(f, "{:?}", o)?;
-        }
-        write!(f, "] ")?;
-        write!(f, "rect: {:?} }}", self.rect)
-    }
 }
 
 impl Body {
@@ -142,12 +135,11 @@ impl Body {
     }
 }
 
-#[derive(Default)]
+#[derive(Debug, Default, Deref, DerefMut)]
+#[debug("{}",iter_to_str(data.iter(), |o|format!("{o:?}"), "\n"))]
 struct DrawUnitHolder {
     data: SlotMap<DrawUnitKey, DrawUnit>,
 }
-
-deref!(DrawUnitHolder, SlotMap<DrawUnitKey, DrawUnit>, data);
 
 impl DrawUnitHolder {
     fn build(&mut self, eh: &ElementHolder, key: ElementKey, dkey: DrawUnitKey) {
@@ -273,6 +265,8 @@ impl DrawUnitHolder {
 
 new_key_type! { pub struct DrawUnitKey; }
 
+#[derive(Debug, Display)]
+#[display("{_0:?}")]
 enum DrawUnit {
     AREA(Area),
     AUDIO(Audio),
@@ -285,26 +279,6 @@ enum DrawUnit {
     SELECT(Select),
     TIME(Time),
     VIDEO(Video),
-}
-
-impl std::fmt::Debug for DrawUnit {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "DrawUnit {{ mark_type: ")?;
-        match self {
-            Self::AREA(o) => write!(f, "{:?}, subset: {:?}", Mark::AREA, o.subset)?,
-            Self::AUDIO(_) => write!(f, "{:?}", Mark::AUDIO)?,
-            Self::BUTTON(_) => write!(f, "{:?}", Mark::BUTTON)?,
-            Self::CANVAS(_) => write!(f, "{:?}", Mark::CANVAS)?,
-            Self::IFRAME(_) => write!(f, "{:?}", Mark::IFRAME)?,
-            Self::IMG(_) => write!(f, "{:?}", Mark::IMG)?,
-            Self::INP(_) => write!(f, "{:?}", Mark::INP)?,
-            Self::PT(_) => write!(f, "{:?}", Mark::PT)?,
-            Self::SELECT(_) => write!(f, "{:?}", Mark::SELECT)?,
-            Self::TIME(_) => write!(f, "{:?}", Mark::TIME)?,
-            Self::VIDEO(_) => write!(f, "{:?}", Mark::VIDEO)?,
-        }
-        write!(f, " }}")
-    }
 }
 
 impl DrawUnit {
