@@ -1,4 +1,5 @@
 use super::*;
+use derive_more::Debug;
 
 ///"Canv" represents canvas.
 #[derive(Debug)]
