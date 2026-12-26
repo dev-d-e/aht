@@ -1,5 +1,4 @@
 use super::*;
-use crate::utils::ascii::*;
 use std::collections::HashMap;
 use std::mem::take;
 use std::str::FromStr;
@@ -21,11 +20,9 @@ impl StyleSheet {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Deref, DerefMut)]
 #[repr(transparent)]
 pub(super) struct MetaRules(Vec<MetaRule>);
-
-deref!(MetaRules, Vec<MetaRule>, 0);
 
 #[derive(Debug, Default, Getters, MutGetters)]
 pub(super) struct MetaRule {
@@ -44,11 +41,9 @@ impl MetaRule {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Deref, DerefMut)]
 #[repr(transparent)]
 pub(super) struct StyleRules(Vec<StyleRule>);
-
-deref!(StyleRules, Vec<StyleRule>, 0);
 
 impl StyleRules {
     pub(super) fn new(v: Vec<StyleRule>) -> Self {
@@ -161,9 +156,9 @@ impl Combiner {
 }
 
 impl FromStr for Combiner {
-    type Err = Error;
+    type Err = String;
 
-    fn from_str(s: &str) -> Result<Self> {
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         let mut o = s.chars();
         if let Some(c) = o.next() {
             let n = o.as_str();
@@ -172,24 +167,22 @@ impl FromStr for Combiner {
                 QUESTION => {
                     return Ok(Self::Descendant(n));
                 }
-                PLUS => {
+                PLUS_SIGN => {
                     return Ok(Self::NextSibling(n));
                 }
-                HYPHEN => {
+                MINUS_SIGN => {
                     return Ok(Self::PrecedingSibling(n));
                 }
-                _ => return Err((ErrorKind::Style, "invalid combiner").into()),
+                _ => return Err(format!("invalid combiner({c})")),
             }
         }
         Ok(Self::Descendant(0))
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Deref, DerefMut)]
 #[repr(transparent)]
 pub(crate) struct SelectorHolder(Vec<(Combiner, Selector)>);
-
-deref!(SelectorHolder, Vec<(Combiner, Selector)>, 0);
 
 impl SelectorHolder {
     pub(crate) fn find(&self, eh: &ElementHolder) -> Vec<ElementKey> {
@@ -245,15 +238,15 @@ pub(super) struct StyleSheetBuilder {
     b: StyleRule,
     k: RuleKind,
     rst: StyleSheet,
-    error: ErrorHolder,
+    err: Vec<String>,
 }
 
 impl StyleSheetBuilder {
-    pub(super) fn take(self) -> (StyleSheet, ErrorHolder) {
-        (self.rst, self.error)
+    pub(super) fn take(self) -> (StyleSheet, Vec<String>) {
+        (self.rst, self.err)
     }
 
-    pub(super) fn build(s: &str) -> (StyleSheet, ErrorHolder) {
+    pub(super) fn build(s: &str) -> (StyleSheet, Vec<String>) {
         Parser::new(Self::default()).parse_str(s).take()
     }
 }
@@ -265,25 +258,41 @@ impl Output for StyleSheetBuilder {
     }
 
     fn mark_selector(&mut self, c: String, s: String) {
-        let c = result_return!(Combiner::from_str(&c).map_err(|e| self.error(e)));
-        let m = result_return!(Mark::try_from(&s).map_err(|e| self.error(e)));
+        let Ok(c) = Combiner::from_str(&c).map_err(|e| self.error(format!("Combiner {}", e)))
+        else {
+            return;
+        };
+        let Ok(m) = Mark::try_from(&s).map_err(|e| self.error(format!("Mark {}", e))) else {
+            return;
+        };
         let k = (c, Selector::Mark(m));
         self.b.key_mut().push(k);
     }
 
     fn attribute_selector(&mut self, c: String, k: String, v: String) {
-        let c = result_return!(Combiner::from_str(&c).map_err(|e| self.error(e)));
+        let Ok(c) = Combiner::from_str(&c).map_err(|e| self.error(format!("Combiner {}", e)))
+        else {
+            return;
+        };
         let a = if k.is_empty() {
             AttrName::CLASS
         } else {
-            result_return!(AttrName::from_str(&k).map_err(|e| self.error(e)))
+            let Ok(a) = AttrName::from_str(&k).map_err(|e| self.error(format!("Attribute {}", e)))
+            else {
+                return;
+            };
+            a
         };
         let k = (c, Selector::Attribute(a, AttrPattern::Contain(v)));
         self.b.key_mut().push(k);
     }
 
     fn attribute(&mut self, k: String, mut v: String) {
-        let a = result_return!(Attribute::from_s(&k, &mut v).map_err(|e| self.error(e)));
+        let Ok(a) =
+            Attribute::from_s(&k, &mut v).map_err(|e| self.error(format!("Attribute {}", e)))
+        else {
+            return;
+        };
         match self.k {
             RuleKind::MetaRule => {
                 self.a.attribute_mut().insert(a.name(), a);
@@ -306,7 +315,7 @@ impl Output for StyleSheetBuilder {
         self.k = RuleKind::StyleRule;
     }
 
-    fn error(&mut self, e: Error) {
-        self.error.push(e)
+    fn error(&mut self, e: String) {
+        self.err.push(e)
     }
 }
