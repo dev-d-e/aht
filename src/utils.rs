@@ -1,10 +1,12 @@
-use crate::error::*;
+pub(crate) use self::unicode::*;
+pub(crate) use crate::error::*;
+pub(crate) use derive_more::{Constructor, Deref, DerefMut, Display};
 pub(crate) use getset::{CopyGetters, Getters, MutGetters, Setters};
 pub(crate) use log::{debug, error, info, trace, warn};
 use std::str::FromStr;
 use std::time::{Duration, Instant};
 
-pub(crate) mod ascii {
+pub(crate) mod unicode {
     pub(crate) const NULL: char = '\0';
     ///' '
     pub(crate) const SPACE: char = ' ';
@@ -15,7 +17,7 @@ pub(crate) mod ascii {
     ///#
     pub(crate) const NUMBER_SIGN: char = '#';
     ///%
-    pub(crate) const PER_CENT: char = '%';
+    pub(crate) const PERCENT_SIGN: char = '%';
     ///&
     pub(crate) const AMPERSAND: char = '&';
     ///'
@@ -27,11 +29,11 @@ pub(crate) mod ascii {
     ///*
     pub(crate) const ASTERISK: char = '*';
     ///+
-    pub(crate) const PLUS: char = '+';
+    pub(crate) const PLUS_SIGN: char = '+';
     ///,
     pub(crate) const COMMA: char = ',';
     ///-
-    pub(crate) const HYPHEN: char = '-';
+    pub(crate) const MINUS_SIGN: char = '-';
     ///.
     pub(crate) const FULL_STOP: char = '.';
     ///\/
@@ -64,19 +66,25 @@ pub(crate) mod ascii {
     pub(crate) const CIRCUMFLEX_ACCENT: char = '^';
     ///_
     pub(crate) const LOW_LINE: char = '_';
+    ///`
+    pub(crate) const GRAVE_ACCENT: char = '`';
     ///{
     pub(crate) const LEFT_CURLY_BRACKET: char = '{';
     ///}
     pub(crate) const RIGHT_CURLY_BRACKET: char = '}';
     ///|
     pub(crate) const VERTICAL_LINE: char = '|';
+    ///~
+    pub(crate) const TILDE: char = '~';
 
-    use crate::error::*;
+    use super::*;
 
-    #[derive(Debug, Default)]
+    #[derive(CopyGetters, Debug, Default)]
     pub(crate) struct CharCounter {
         total: usize,
+        #[getset(get_copy = "pub(crate)")]
         row: usize,
+        #[getset(get_copy = "pub(crate)")]
         column: usize,
         cr: bool,
     }
@@ -104,39 +112,59 @@ pub(crate) mod ascii {
             }
         }
 
-        pub(crate) fn to_error(&self, k: ErrorKind, s: impl ToString) -> Error {
-            (k, self.row, self.column, s).into()
+        pub(crate) fn to_error(&self, s: &str) -> String {
+            format!("[{},{}] {}", self.row, self.column, s)
         }
     }
 }
 
 #[inline(always)]
-pub(crate) fn to_bool(s: &str) -> Result<bool> {
+pub(crate) fn to_bool(s: &str) -> Result<bool, String> {
     if s.is_empty() {
         Ok(true)
     } else {
-        bool::from_str(s).map_err(|e| (ErrorKind::StrErr, e).into())
+        bool::from_str(s).map_err(|e| e.to_string())
     }
 }
 
 #[inline(always)]
-pub(crate) fn to_usize(s: &str) -> Result<usize> {
-    usize::from_str_radix(s, 10).map_err(|e| (ErrorKind::StrErr, e).into())
+pub(crate) fn to_usize(s: &str) -> Result<usize, String> {
+    usize::from_str_radix(s, 10).map_err(|e| e.to_string())
 }
 
 #[inline(always)]
-pub(crate) fn to_isize(s: &str) -> Result<isize> {
-    isize::from_str_radix(s, 10).map_err(|e| (ErrorKind::StrErr, e).into())
+pub(crate) fn to_isize(s: &str) -> Result<isize, String> {
+    isize::from_str_radix(s, 10).map_err(|e| e.to_string())
 }
 
 #[inline(always)]
-pub(crate) fn to_f32(s: &str) -> Result<f32> {
-    f32::from_str(s).map_err(|e| (ErrorKind::StrErr, e).into())
+pub(crate) fn to_f32(s: &str) -> Result<f32, String> {
+    f32::from_str(s).map_err(|e| e.to_string())
 }
 
 #[inline(always)]
 pub(crate) fn between<T: PartialOrd>(o: T, min: T, max: T) -> bool {
     o >= min && o <= max
+}
+
+#[inline(always)]
+pub(crate) fn iter_to_str<T: Iterator<Item = U>, U, V: Fn(U) -> String>(
+    a: T,
+    b: V,
+    c: &str,
+) -> String {
+    let mut r = String::with_capacity(100);
+    let mut f = false;
+    for o in a {
+        if f {
+            r.push_str(c);
+            r.push_str(&b(o));
+        } else {
+            r.push_str(&b(o));
+            f = true;
+        }
+    }
+    r
 }
 
 #[derive(Debug)]
