@@ -1,4 +1,3 @@
-use crate::error::*;
 use crate::markup::*;
 use crate::utils::*;
 use ffmpeg_next::codec::context::Context;
@@ -585,15 +584,16 @@ struct MediaWrapper {
 }
 
 impl MediaWrapper {
-    fn new(p: &str) -> Result<Self> {
+    fn new(p: &str) -> Option<Self> {
         input(p)
-            .map_err(|e| to_err(ErrorKind::Media, e))
+            .map_err(|e| error!("{e}"))
             .map(|input| Self {
                 input,
                 map: HashMap::new(),
                 video_stream: None,
                 audio_stream: None,
             })
+            .ok()
     }
 
     async fn decode(&mut self, sender: MpscSender<ImageDataOutput>, is_output: bool) {
@@ -819,13 +819,8 @@ pub(crate) fn build(s: String, is_output: bool) -> MpscReceiver<ImageDataOutput>
     std::thread::spawn(move || {
         if let Err(e) = Runtime::new().map(|rt| {
             rt.block_on(async {
-                match MediaWrapper::new(&s) {
-                    Ok(mut w) => {
-                        w.decode(sender, is_output).await;
-                    }
-                    Err(e) => {
-                        error!("media: {e}");
-                    }
+                if let Some(mut w) = MediaWrapper::new(&s) {
+                    w.decode(sender, is_output).await;
                 }
             });
         }) {
