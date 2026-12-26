@@ -1,7 +1,5 @@
 use super::*;
-use crate::error::*;
-use crate::utils::ascii::*;
-use crate::utils::*;
+use derive_more::Debug;
 use skia_safe::{ISize, Point, Size, scalar};
 use std::ops::Add;
 use std::str::FromStr;
@@ -9,17 +7,13 @@ use std::str::FromStr;
 pub type Color = skia_safe::Color;
 
 ///Represents two-dimensional coordinate.
-#[derive(Clone, Debug, Default, CopyGetters, Setters)]
+#[derive(Clone, CopyGetters, Debug, Default, Display, Setters)]
+#[debug("({}, {})", x, y)]
+#[display("{:?}", self)]
 #[getset(get_copy = "pub", set = "pub")]
 pub struct Coord2D {
     x: f32,
     y: f32,
-}
-
-impl std::fmt::Display for Coord2D {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "({},{})", self.x, self.y)
-    }
 }
 
 impl Coord2D {
@@ -85,19 +79,15 @@ impl From<&Coord2D> for Point {
 }
 
 ///Represents three-dimensional coordinate.
-#[derive(Clone, Debug, Default, CopyGetters, Setters)]
+#[derive(Clone, CopyGetters, Debug, Default, Deref, DerefMut, Display, Setters)]
+#[debug("({}, {}, {})", xy.x, xy.y, z)]
+#[display("{:?}", self)]
 pub struct Coord {
+    #[deref]
+    #[deref_mut]
     xy: Coord2D,
     #[getset(get_copy = "pub", set = "pub")]
     z: f32,
-}
-
-deref!(Coord, Coord2D, xy);
-
-impl std::fmt::Display for Coord {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "({},{},{})", self.x, self.y, self.z)
-    }
 }
 
 impl Coord {
@@ -142,9 +132,9 @@ impl Add<(f32, f32, f32)> for &Coord {
 }
 
 impl FromStr for Coord {
-    type Err = Error;
+    type Err = String;
 
-    fn from_str(s: &str) -> Result<Self> {
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         let mut v = Vec::new();
         for o in s.split(COMMA) {
             let o = o.trim();
@@ -164,17 +154,17 @@ impl FromStr for Coord {
 }
 
 impl TryFrom<&str> for Coord {
-    type Error = Error;
+    type Error = String;
 
-    fn try_from(s: &str) -> Result<Self> {
+    fn try_from(s: &str) -> Result<Self, Self::Error> {
         Self::from_str(s)
     }
 }
 
 impl TryFrom<&String> for Coord {
-    type Error = Error;
+    type Error = String;
 
-    fn try_from(s: &String) -> Result<Self> {
+    fn try_from(s: &String) -> Result<Self, Self::Error> {
         Self::from_str(s.as_str())
     }
 }
@@ -198,23 +188,13 @@ impl From<&Coord2D> for Coord {
 }
 
 ///Represents distance.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Display)]
+#[display("{:?}", self)]
 pub enum Distance {
+    #[debug("{_0}")]
     Pixel(f32),
+    #[debug("{_0}{}", PERCENT_SIGN)]
     Percentage(f32),
-}
-
-impl std::fmt::Display for Distance {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Distance::Pixel(i) => {
-                write!(f, "{}", i)
-            }
-            Distance::Percentage(i) => {
-                write!(f, "{}{}", i, PER_CENT)
-            }
-        }
-    }
 }
 
 impl Distance {
@@ -241,10 +221,10 @@ impl Distance {
 }
 
 impl FromStr for Distance {
-    type Err = Error;
+    type Err = String;
 
-    fn from_str(s: &str) -> Result<Self> {
-        if let Some((s, _)) = s.split_once(PER_CENT) {
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        if let Some((s, _)) = s.split_once(PERCENT_SIGN) {
             to_f32(s).map(|i| Self::Percentage(i))
         } else {
             to_f32(s).map(|i| Self::Pixel(i))
@@ -253,55 +233,41 @@ impl FromStr for Distance {
 }
 
 impl TryFrom<&str> for Distance {
-    type Error = Error;
+    type Error = String;
 
-    fn try_from(s: &str) -> Result<Self> {
+    fn try_from(s: &str) -> Result<Self, Self::Error> {
         Self::from_str(s)
     }
 }
 
 impl TryFrom<&String> for Distance {
-    type Error = Error;
+    type Error = String;
 
-    fn try_from(s: &String) -> Result<Self> {
+    fn try_from(s: &String) -> Result<Self, Self::Error> {
         Self::from_str(s.as_str())
     }
 }
 
 ///Represents ordinal.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Display)]
+#[display("{:?}", self)]
 pub enum Ordinal {
+    #[debug("{_0}")]
     Number(usize),
+    #[debug("{_0}{}", COMMA)]
     X(usize),
+    #[debug("{}{_0}", COMMA)]
     Y(usize),
+    #[debug("{_0}{}{_1}", COMMA)]
     XY(usize, usize),
+    #[debug("")]
     None,
 }
 
-impl std::fmt::Display for Ordinal {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Ordinal::Number(n) => {
-                write!(f, "{}", n)
-            }
-            Ordinal::X(x) => {
-                write!(f, "{}{}", x, COMMA)
-            }
-            Ordinal::Y(y) => {
-                write!(f, "{}{}", COMMA, y)
-            }
-            Ordinal::XY(x, y) => {
-                write!(f, "{}{}{}", x, COMMA, y)
-            }
-            Ordinal::None => Ok(()),
-        }
-    }
-}
-
 impl FromStr for Ordinal {
-    type Err = Error;
+    type Err = String;
 
-    fn from_str(s: &str) -> Result<Self> {
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         if s.is_empty() {
             Ok(Self::None)
         } else if let Some(s) = s.split_once(COMMA) {
@@ -327,43 +293,31 @@ impl FromStr for Ordinal {
 }
 
 impl TryFrom<&str> for Ordinal {
-    type Error = Error;
+    type Error = String;
 
-    fn try_from(s: &str) -> Result<Self> {
+    fn try_from(s: &str) -> Result<Self, Self::Error> {
         Self::from_str(s)
     }
 }
 
 impl TryFrom<&String> for Ordinal {
-    type Error = Error;
+    type Error = String;
 
-    fn try_from(s: &String) -> Result<Self> {
+    fn try_from(s: &String) -> Result<Self, Self::Error> {
         Self::from_str(s.as_str())
     }
 }
 
 ///Represents points.
-#[derive(Clone, Debug, Default, CopyGetters, Setters)]
+#[derive(Clone, CopyGetters, Debug, Default, Deref, DerefMut, Display, Setters)]
+#[debug("{}",{if data.len()>0{ format!("[{}],{}", iter_to_str(data.iter(), |o|o.to_string(), ","), count) } else { format!("{}", count) }})]
+#[display("{:?}", self)]
 pub struct Points {
+    #[deref]
+    #[deref_mut]
     data: Vec<Distance>,
     #[getset(get_copy = "pub", set = "pub")]
     count: usize,
-}
-
-deref!(Points, Vec<Distance>, data);
-
-impl std::fmt::Display for Points {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut s = String::new();
-        if self.data.len() > 0 {
-            s.push(LEFT_SQUARE_BRACKET);
-            let v: Vec<String> = self.data.iter().map(|o| o.to_string()).collect();
-            s.push_str(&v.join(&COMMA.to_string()));
-            s.push(RIGHT_SQUARE_BRACKET);
-            s.push(COMMA);
-        }
-        write!(f, "{}{}", s, self.count)
-    }
 }
 
 impl Points {
@@ -403,9 +357,9 @@ impl Points {
 }
 
 impl FromStr for Points {
-    type Err = Error;
+    type Err = String;
 
-    fn from_str(mut s: &str) -> Result<Self> {
+    fn from_str(mut s: &str) -> Result<Self, Self::Err> {
         if s.is_empty() {
             return Ok(Self::default());
         }
@@ -444,75 +398,58 @@ impl FromStr for Points {
 }
 
 impl TryFrom<&str> for Points {
-    type Error = Error;
+    type Error = String;
 
-    fn try_from(s: &str) -> Result<Self> {
+    fn try_from(s: &str) -> Result<Self, Self::Error> {
         Self::from_str(s)
     }
 }
 
 impl TryFrom<&String> for Points {
-    type Error = Error;
+    type Error = String;
 
-    fn try_from(s: &String) -> Result<Self> {
+    fn try_from(s: &String) -> Result<Self, Self::Error> {
         Self::from_str(s.as_str())
     }
 }
 
-const JS: &str = "text/javascript";
-
 ///Represents script type.
-#[derive(Clone, Debug)]
-pub enum ScriptType {
-    JS,
-}
-
-impl std::fmt::Display for ScriptType {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::JS => f.write_str(JS),
-        }
-    }
-}
+#[derive(Clone, Debug, Display)]
+pub enum ScriptType {}
 
 impl FromStr for ScriptType {
-    type Err = Error;
+    type Err = String;
 
-    fn from_str(s: &str) -> Result<Self> {
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
-            JS => Ok(Self::JS),
-            _ => Err((ErrorKind::Script, s).into()),
+            _ => Err(format!("invalid: {s}")),
         }
     }
 }
 
 impl TryFrom<&str> for ScriptType {
-    type Error = Error;
+    type Error = String;
 
-    fn try_from(s: &str) -> Result<Self> {
+    fn try_from(s: &str) -> Result<Self, Self::Error> {
         Self::from_str(s)
     }
 }
 
 impl TryFrom<&String> for ScriptType {
-    type Error = Error;
+    type Error = String;
 
-    fn try_from(s: &String) -> Result<Self> {
+    fn try_from(s: &String) -> Result<Self, Self::Error> {
         Self::from_str(s.as_str())
     }
 }
 
-#[derive(Clone, Debug, Default, CopyGetters, Setters)]
+#[derive(Clone, CopyGetters, Debug, Default, Display, Setters)]
+#[debug("({}, {})", width, height)]
+#[display("{:?}", self)]
 #[getset(get_copy = "pub(crate)", set = "pub(crate)")]
 pub(crate) struct RectSide {
     width: f32,
     height: f32,
-}
-
-impl std::fmt::Display for RectSide {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "({},{})", self.width, self.height)
-    }
 }
 
 impl RectSide {
