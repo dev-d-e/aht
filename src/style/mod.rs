@@ -3,7 +3,6 @@ mod format;
 
 use self::entity::*;
 use self::format::*;
-use crate::error::*;
 use crate::markup::*;
 use crate::utils::*;
 
@@ -16,7 +15,7 @@ impl StyleContext {
     pub(crate) fn new(s: &str) -> Self {
         let (style_sheet, err) = StyleSheetBuilder::build(s);
         if err.len() > 0 {
-            info!("{}", err);
+            info!("{:?}", err);
         }
         Self { style_sheet }
     }
