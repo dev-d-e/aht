@@ -10,7 +10,6 @@ mod parts;
 pub use self::entity::*;
 pub use self::ops::*;
 pub use self::parts::*;
-use crate::error::*;
 use crate::page::*;
 use crate::utils::*;
 use std::mem::take;
@@ -88,9 +87,9 @@ impl Mark {
 }
 
 impl FromStr for Mark {
-    type Err = Error;
+    type Err = String;
 
-    fn from_str(s: &str) -> Result<Self> {
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
             AHT => Ok(Self::AHT),
             AREA => Ok(Self::AREA),
@@ -111,23 +110,23 @@ impl FromStr for Mark {
             TIME => Ok(Self::TIME),
             TITLE => Ok(Self::TITLE),
             VIDEO => Ok(Self::VIDEO),
-            _ => Err((ErrorKind::Markup, format!("invalid mark: {s}")).into()),
+            _ => Err(format!("invalid mark: {s}")),
         }
     }
 }
 
 impl TryFrom<&str> for Mark {
-    type Error = Error;
+    type Error = String;
 
-    fn try_from(s: &str) -> Result<Self> {
+    fn try_from(s: &str) -> Result<Self, Self::Error> {
         Self::from_str(s)
     }
 }
 
 impl TryFrom<&String> for Mark {
-    type Error = Error;
+    type Error = String;
 
-    fn try_from(s: &String) -> Result<Self> {
+    fn try_from(s: &String) -> Result<Self, Self::Error> {
         Self::from_str(s.as_str())
     }
 }
@@ -170,7 +169,8 @@ const ONRESIZE: &str = "onresize";
 const ONSCROLL: &str = "onscroll";
 
 ///Represents attribute name.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Debug, Display, Eq, Hash, PartialEq)]
+#[display("{}", self.as_str())]
 pub enum AttrName {
     ACTION,
     CLASS,
@@ -253,9 +253,9 @@ impl AttrName {
 }
 
 impl FromStr for AttrName {
-    type Err = Error;
+    type Err = String;
 
-    fn from_str(s: &str) -> Result<Self> {
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
             ACTION => Ok(Self::ACTION),
             CLASS => Ok(Self::CLASS),
@@ -292,23 +292,23 @@ impl FromStr for AttrName {
             ONLOAD => Ok(Self::ONLOAD),
             ONRESIZE => Ok(Self::ONRESIZE),
             ONSCROLL => Ok(Self::ONSCROLL),
-            _ => Err((ErrorKind::Markup, format!("invalid attribute: {s}")).into()),
+            _ => Err(format!("invalid attribute: {s}")),
         }
     }
 }
 
 impl TryFrom<&str> for AttrName {
-    type Error = Error;
+    type Error = String;
 
-    fn try_from(s: &str) -> Result<Self> {
+    fn try_from(s: &str) -> Result<Self, Self::Error> {
         Self::from_str(s)
     }
 }
 
 impl TryFrom<&String> for AttrName {
-    type Error = Error;
+    type Error = String;
 
-    fn try_from(s: &String) -> Result<Self> {
+    fn try_from(s: &String) -> Result<Self, Self::Error> {
         Self::from_str(s.as_str())
     }
 }
@@ -356,7 +356,8 @@ impl From<&Attribute> for AttrName {
 }
 
 ///Represents attribute.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Display)]
+#[display("{_0}")]
 pub enum Attribute {
     ACTION(String),
     CLASS(String),
@@ -397,7 +398,7 @@ pub enum Attribute {
 
 impl Attribute {
     ///Converts from a pair of string. Returns Err when it's not attribute.
-    pub fn from(a: &AttrName, s: &mut String) -> Result<Self> {
+    pub fn from(a: &AttrName, s: &mut String) -> Result<Self, String> {
         let t = s.as_str();
         match a {
             AttrName::ACTION => Ok(Self::ACTION(take(s))),
@@ -439,7 +440,7 @@ impl Attribute {
     }
 
     ///Converts from a pair of string. Returns Err when it's not attribute.
-    pub fn from_s(a: &str, s: &mut String) -> Result<Self> {
+    pub fn from_s(a: &str, s: &mut String) -> Result<Self, String> {
         Self::from(&AttrName::try_from(a)?, s)
     }
 
@@ -457,49 +458,6 @@ impl Attribute {
             AttrPattern::StartsWith(o) => s.starts_with(o),
             AttrPattern::EndsWith(o) => s.ends_with(o),
         }
-    }
-}
-
-impl std::fmt::Display for Attribute {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let s = match self {
-            Attribute::ACTION(o) => o,
-            Attribute::CLASS(o) => o,
-            Attribute::COLUMN(o) => &o.to_string(),
-            Attribute::DISABLED(o) => &o.to_string(),
-            Attribute::ENCTYPE(o) => o,
-            Attribute::HEIGHT(o) => &o.to_string(),
-            Attribute::HIDDEN(o) => &o.to_string(),
-            Attribute::HREF(o) => o,
-            Attribute::ID(o) => o,
-            Attribute::LANG(o) => o,
-            Attribute::METHOD(o) => o,
-            Attribute::MULTIPLE(o) => &o.to_string(),
-            Attribute::NAME(o) => o,
-            Attribute::ORDINAL(o) => &o.to_string(),
-            Attribute::POSITION(o) => &o.to_string(),
-            Attribute::READONLY(o) => &o.to_string(),
-            Attribute::REQUIRED(o) => &o.to_string(),
-            Attribute::ROW(o) => &o.to_string(),
-            Attribute::SELECTED(o) => &o.to_string(),
-            Attribute::SRC(o) => o,
-            Attribute::TIP(o) => o,
-            Attribute::TYPE(o) => &o.to_string(),
-            Attribute::VALUE(o) => o,
-            Attribute::WIDTH(o) => &o.to_string(),
-            Attribute::ONABORT(o) => o,
-            Attribute::ONBLUR(o) => o,
-            Attribute::ONCANCEL(o) => o,
-            Attribute::ONCHANGE(o) => o,
-            Attribute::ONCLICK(o) => o,
-            Attribute::ONCLOSE(o) => o,
-            Attribute::ONFOCUS(o) => o,
-            Attribute::ONINVALID(o) => o,
-            Attribute::ONLOAD(o) => o,
-            Attribute::ONRESIZE(o) => o,
-            Attribute::ONSCROLL(o) => o,
-        };
-        f.write_str(s)
     }
 }
 
