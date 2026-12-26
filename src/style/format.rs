@@ -1,5 +1,4 @@
 use super::*;
-use crate::utils::ascii::*;
 use std::mem::take;
 
 pub(super) trait Output {
@@ -13,7 +12,7 @@ pub(super) trait Output {
 
     fn end_block(&mut self);
 
-    fn error(&mut self, e: Error);
+    fn error(&mut self, e: String);
 }
 
 pub(super) struct Parser<T>
@@ -106,8 +105,7 @@ where
     }
 
     fn output_error(&mut self, s: &str) {
-        let e = self.counter.to_error(ErrorKind::Style, s);
-        self.output.error(e);
+        self.output.error(self.counter.to_error(s));
     }
 
     fn ignore(&mut self) {
@@ -151,7 +149,7 @@ where
             FULL_STOP => {
                 self.current_function = Self::a_selector_0;
             }
-            QUESTION | PLUS | HYPHEN => {
+            QUESTION | PLUS_SIGN | MINUS_SIGN => {
                 self.temporary_c.push(c);
                 self.current_function = Self::combiner;
             }
@@ -210,7 +208,7 @@ where
     fn meta_0(&mut self) {
         let c = self.c;
         match c {
-            'A'..='Z' | 'a'..='z' | HYPHEN => {
+            'A'..='Z' | 'a'..='z' | MINUS_SIGN => {
                 self.current_function = Self::meta_1;
                 self.meta_1();
             }
@@ -225,7 +223,7 @@ where
     fn meta_1(&mut self) {
         let c = self.c;
         match c {
-            'A'..='Z' | 'a'..='z' | HYPHEN => {
+            'A'..='Z' | 'a'..='z' | MINUS_SIGN => {
                 self.temporary.0.push(c);
             }
             SPACE => {
@@ -418,7 +416,7 @@ where
     fn attr_expr_0(&mut self) {
         let c = self.c;
         match c {
-            'A'..='Z' | 'a'..='z' | HYPHEN => {
+            'A'..='Z' | 'a'..='z' | MINUS_SIGN => {
                 self.current_function = Self::attr_expr_1;
                 self.attr_expr_1();
             }
@@ -474,7 +472,7 @@ where
     fn attr_expr_1(&mut self) {
         let c = self.c;
         match c {
-            'A'..='Z' | 'a'..='z' | HYPHEN => {
+            'A'..='Z' | 'a'..='z' | MINUS_SIGN => {
                 self.current_function = Self::attr_expr_2;
                 self.attr_expr_2();
             }
@@ -511,7 +509,7 @@ where
     fn attr_expr_2(&mut self) {
         let c = self.c;
         match c {
-            'A'..='Z' | 'a'..='z' | HYPHEN => {
+            'A'..='Z' | 'a'..='z' | MINUS_SIGN => {
                 self.temporary.0.push(c);
             }
             SPACE => {
