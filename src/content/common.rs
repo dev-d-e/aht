@@ -1,5 +1,6 @@
 use super::*;
 use crate::imagesound::*;
+use derive_more::Debug;
 use image::{ImageFormat, ImageReader};
 use skia_safe::codec::{
     bmp_decoder, gif_decoder, ico_decoder, jpeg_decoder, png_decoder, wbmp_decoder, webp_decoder,
@@ -14,20 +15,15 @@ use std::time::Instant;
 use tokio::sync::mpsc::Receiver;
 use url::Url;
 
-#[derive(Clone, Default, Getters, MutGetters, Setters)]
+#[derive(Clone, Debug, Default, Deref, DerefMut, Getters, MutGetters, Setters)]
+#[debug("({}, {})", pos, side)]
 #[getset(set = "pub(crate)")]
 pub(crate) struct FixedRect {
+    #[deref]
+    #[deref_mut]
     pos: Coord,
     #[getset(get = "pub(crate)", get_mut = "pub(crate)")]
     side: RectSide,
-}
-
-deref!(FixedRect, Coord, pos);
-
-impl std::fmt::Debug for FixedRect {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "({},{})", self.pos, self.side)
-    }
 }
 
 impl FixedRect {
@@ -206,6 +202,7 @@ pub(crate) struct ApplyFont {
     name: String,
     #[getset(get = "pub(crate)", get_mut = "pub(crate)")]
     color: Option<Color>,
+    #[debug(ignore)]
     #[getset(get = "pub(crate)", get_mut = "pub(crate)")]
     font: Arc<Font>,
 }
